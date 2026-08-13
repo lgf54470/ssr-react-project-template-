@@ -6,10 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useSettings } from '@/lib/settings'
 
 const STATS = [
-	{ labelKey: 'home.statRequests', label: 'Total Requests', icon: Activity, value: '128,430' },
-	{ labelKey: 'home.statTokens', label: 'Total Tokens', icon: Coins, value: '4.2M' },
-	{ labelKey: 'home.statChannels', label: 'Channels', icon: RouteIcon, value: '12' },
-	{ labelKey: 'home.statLatency', label: 'Avg Latency', icon: Timer, value: '183ms' },
+	{ labelKey: 'home.statRequests', label: 'Total Requests', icon: Activity, value: '128,430', chart: 'bg-chart-1/10 text-chart-1' },
+	{ labelKey: 'home.statTokens', label: 'Total Tokens', icon: Coins, value: '4.2M', chart: 'bg-chart-2/10 text-chart-2' },
+	{ labelKey: 'home.statChannels', label: 'Channels', icon: RouteIcon, value: '12', chart: 'bg-chart-3/10 text-chart-3' },
+	{ labelKey: 'home.statLatency', label: 'Avg Latency', icon: Timer, value: '183ms', chart: 'bg-chart-4/10 text-chart-4' },
 ]
 
 const ACTIVITIES = Array.from({ length: 14 }, (_, i) => ({
@@ -39,8 +39,9 @@ export default function Home() {
 								<CardTitle className="text-sm font-medium text-muted-foreground">
 									{t(stat.labelKey)}
 								</CardTitle>
-								<span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
-									<stat.icon className="size-4.5 text-muted-foreground" />
+								<span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${stat.chart}`}>
+									{/* 图标背景使用 chart 强调色:主题设置切换强调色时此处立即可见 */}
+								<stat.icon className="size-4.5" />
 								</span>
 							</CardHeader>
 							<CardContent>
