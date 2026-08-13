@@ -1,5 +1,5 @@
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_LOCALE, LOCALE_KEY, translate, type Locale } from './i18n';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -66,7 +66,7 @@ export function readStorage(key: string): string | null {
 function writeStorage(key: string, value: string) {
 	try {
 		window.localStorage.setItem(key, value);
-		document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000`;
+		document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
 	} catch {
 		/* ignore */
 	}
@@ -267,6 +267,16 @@ export function SettingsProvider({ children, initial }: { children: ReactNode; i
 			? n
 			: (initial?.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH);
 	});
+
+	// 挂载后按当前状态(优先 localStorage,回退 SSR cookie)应用主题/外观/侧边栏属性:
+	// 仅有 cookie 而 localStorage 为空(如被清空)时,pre-paint 脚本取不到值,需在 hydration 后补齐,
+	// 否则 React 状态与 DOM 类不一致,主题/圆角等首帧呈现错误
+	useEffect(() => {
+		applyTheme(theme);
+		applyAppearance(appearance);
+		document.documentElement.setAttribute('data-sidebar-variant', sidebarVariant);
+		document.documentElement.setAttribute('data-sidebar-collapsible', sidebarCollapsible);
+	}, [theme, appearance, sidebarVariant, sidebarCollapsible]);
 
 	const value = useMemo<SettingsContextValue>(() => {
 		const setLocale = (l: Locale) => {
