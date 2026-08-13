@@ -38,25 +38,46 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useSettings } from '@/lib/settings';
+import { useSettings, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from '@/lib/settings';
 import { NAV_ITEMS } from '@/lib/nav';
 
 const TEAMS = ['One API', 'One API Pro', 'One API Cloud'];
 
-/** 拖拽调整侧边栏宽度的手柄(参考 resizable-handle:12px 热区,hover 高亮) */
+/** 拖拽调整侧边栏宽度的手柄(参考 resizable-handle:12px 热区,hover 高亮)
+ *  性能:拖动中经 rAF 节流直接写 wrapper 的 --sidebar-width CSS 变量(DOM 层),
+ *  不触发 React 重渲染与 localStorage 同步写;pointerup/pointercancel 才一次性持久化。 */
 function ResizeHandle() {
 	const { setSidebarWidth } = useSettings();
 	const { open } = useSidebar();
 	const [dragging, setDragging] = useState(false);
 	const handleRef = useRef<HTMLDivElement>(null);
-
-	// 指针取消/捕获丢失(触摸被系统中断、Esc 等)时也必须清理,否则 body 会一直处于 resizing 态,交互被锁死
-	const endResize = () => {
-		setDragging(false);
-		document.body.classList.remove('sidebar-resizing');
-	};
+	const lastXRef = useRef(0);
+	const widthRef = useRef(0);
+	const rafRef = useRef<number | null>(null);
 
 	if (!open) return null;
+
+	const applyWidth = () => {
+		rafRef.current = null;
+		const wrapper = handleRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]');
+		if (!wrapper) return;
+		const left = wrapper.getBoundingClientRect().left;
+		const w = Math.round(
+			Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, lastXRef.current - left)),
+		);
+		widthRef.current = w;
+		wrapper.style.setProperty('--sidebar-width', w + 'px');
+	};
+
+	const stopDragging = () => {
+		setDragging(false);
+		document.body.classList.remove('sidebar-resizing');
+		if (rafRef.current !== null) {
+			cancelAnimationFrame(rafRef.current);
+			rafRef.current = null;
+		}
+		if (widthRef.current) setSidebarWidth(widthRef.current);
+	};
 
 	return (
 		<div
@@ -68,22 +89,17 @@ function ResizeHandle() {
 			onPointerDown={(e) => {
 				setDragging(true);
 				document.body.classList.add('sidebar-resizing');
-				try {
-					e.currentTarget.setPointerCapture(e.pointerId);
-				} catch {
-					// 指针已失效时 setPointerCapture 会抛异常,忽略即可
-				}
+				e.currentTarget.setPointerCapture(e.pointerId);
 			}}
 			onPointerMove={(e) => {
-				if (!dragging || !handleRef.current) return;
-				const inner = handleRef.current.closest('[data-slot="sidebar"]');
-				if (!inner) return;
-				const left = inner.getBoundingClientRect().left;
-				setSidebarWidth(e.clientX - left);
+				if (!dragging) return;
+				lastXRef.current = e.clientX;
+				if (rafRef.current === null) {
+					rafRef.current = requestAnimationFrame(applyWidth);
+				}
 			}}
-			onPointerUp={endResize}
-			onPointerCancel={endResize}
-			onLostPointerCapture={endResize}
+			onPointerUp={stopDragging}
+			onPointerCancel={stopDragging}
 			className="group/handle absolute inset-y-0 right-0 z-10 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center select-none"
 		>
 			<span
