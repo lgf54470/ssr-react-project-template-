@@ -15,6 +15,18 @@ const templateHtml = isProduction
 
 // Create http server
 const app = express()
+app.disable('x-powered-by')
+
+// 基础安全响应头:禁止 MIME 嗅探 / 禁止被 iframe 嵌入(防点击劫持) / 收紧 Referrer / 禁用高权限浏览器特性
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  })
+  next()
+})
 
 // Add Vite or respective production middlewares
 /** @type {import('vite').ViteDevServer | undefined} */
@@ -37,7 +49,13 @@ if (!isProduction) {
 // Serve HTML
 app.use('*all', async (req, res) => {
   try {
-    const url = req.originalUrl.replace(base, '')
+    // 仅剥离位于 URL 起始处的 base 前缀(原 replace 会误删路径中任意位置的相同子串)
+    let url = req.originalUrl
+    if (base && base !== '/') {
+      url = url.startsWith(base) ? url.slice(base.length) : url
+    } else {
+      url = url.replace(/^\//, '')
+    }
 
     /** @type {string} */
     let template
@@ -96,8 +114,20 @@ app.use('*all', async (req, res) => {
     setTimeout(() => abort(), ABORT_DELAY)
   } catch (e) {
     vite?.ssrFixStacktrace(e)
-    console.log(e.stack)
-    res.status(500).end(e.stack)
+    console.error(e)
+    if (res.headersSent) {
+      // 响应已开始写出,无法再改状态码,直接结束连接
+      res.end()
+    } else {
+      res.status(500)
+      res.set({ 'Content-Type': 'text/html' })
+      // 生产环境不向客户端泄露内部错误详情(堆栈/文件路径),仅记录服务端日志;开发环境保留堆栈便于调试
+      if (isProduction) {
+        res.send('<h1>Internal Server Error</h1>')
+      } else {
+        res.send(`<pre>${e.stack ?? String(e)}</pre>`)
+      }
+    }
   }
 })
 
