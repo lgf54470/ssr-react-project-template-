@@ -37,9 +37,13 @@
 1. **保持流式 SSR 不阻塞**:shell 就绪前不得 `await` 阻塞;`pipe`/`abort` 只能在 `onShellReady`
    后经 `renderPromise.then` 获取(回调可能先于 await 恢复触发)。
 2. **必须设置 `ABORT_DELAY` 超时中止**流式渲染,防止连接挂死。
-3. 页面默认同步渲染;需要代码分割时用动态 `import()`,客户端 chunk 不宜超 500 kB。
+3. 页面默认同步渲染;需要代码分割时用动态 `import()` 或 react-router `route.lazy`
+   (SSR query 会 await 懒加载,保证 HTML 完整),客户端 chunk 不宜超 500 kB,按依赖拆分 vendor。
 4. 避免高频同步写 localStorage/cookie,状态写入尽量合并。
 5. 依赖放置正确:构建期工具(shadcn CLI 等)放 `devDependencies`。
+6. **缓存策略**:带内容哈希的静态资源必须 `Cache-Control: public, max-age=31536000, immutable`;
+   SSR HTML 必须 `no-cache`(动态内容禁止启发式缓存);生产压缩启用 brotli(quality 9,默认 q4 与
+   gzip 无差别、q11 过慢),并保留 gzip 兜底。
 
 ## 5. 逻辑正确性红线
 

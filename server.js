@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import express from 'express'
 import { Transform } from 'node:stream'
+import zlib from 'node:zlib'
 
 // Constants
 const isProduction = process.env.NODE_ENV === 'production'
@@ -42,7 +43,15 @@ if (!isProduction) {
 } else {
   const compression = (await import('compression')).default
   const sirv = (await import('sirv')).default
-  app.use(compression())
+  // compression 默认 brotli quality=4 与 gzip 几乎无差别(q11 又太慢),取 q9:约再省 7% 传输
+  app.use(compression({ brotli: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } } }))
+  // 带内容哈希的静态资源可长期缓存(文件名变更即失效);其余入口文件由 sirv 走 no-cache + ETag 协商
+  app.use(base, (req, res, next) => {
+    if (req.path.startsWith('/assets/')) {
+      res.set('Cache-Control', 'public, max-age=31536000, immutable')
+    }
+    next()
+  })
   app.use(base, sirv('./dist/client', { extensions: [] }))
 }
 
@@ -79,13 +88,14 @@ app.use('*all', async (req, res) => {
       cookie: req.headers.cookie || '',
       onShellError() {
         res.status(500)
-        res.set({ 'Content-Type': 'text/html' })
+        res.set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' })
         res.send('<h1>Something went wrong</h1>')
       },
       onShellReady() {
         renderPromise.then(({ pipe }) => {
           res.status(didError ? 500 : 200)
-          res.set({ 'Content-Type': 'text/html' })
+          // SSR 输出为动态内容,禁止被代理/浏览器启发式缓存
+          res.set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' })
 
           const [htmlStart, htmlEnd] = template.split(`<!--app-html-->`)
 
