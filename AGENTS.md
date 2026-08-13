@@ -39,6 +39,8 @@
 2. **必须设置 `ABORT_DELAY` 超时中止**流式渲染,防止连接挂死。
 3. 页面默认同步渲染;需要代码分割时用动态 `import()` 或 react-router `route.lazy`
    (SSR query 会 await 懒加载,保证 HTML 完整),客户端 chunk 不宜超 500 kB,按依赖拆分 vendor。
+   **route.lazy 与 SSR 并用时,客户端入口必须在 hydrateRoot 前等待 `router.state.initialized`**
+   (带超时兜底),否则 RouterProvider 首帧与 SSR 不一致,hydration 失败产生重复 DOM、事件全部失效。
 4. 避免高频同步写 localStorage/cookie,状态写入尽量合并。
 5. 依赖放置正确:构建期工具(shadcn CLI 等)放 `devDependencies`。
 6. **缓存策略**:带内容哈希的静态资源必须 `Cache-Control: public, max-age=31536000, immutable`;
