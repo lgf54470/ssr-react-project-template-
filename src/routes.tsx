@@ -10,6 +10,7 @@ import IntroductionDocsPage from '@/pages/docs/introduction';
 import GetStartedDocsPage from '@/pages/docs/get-started';
 import TutorialsDocsPage from '@/pages/docs/tutorials';
 import ChangelogDocsPage from '@/pages/docs/changelog';
+import NotFoundPage from '@/pages/not-found';
 
 /** App Layout — SettingsProvider 由 SSR(entry-server)/客户端(entry-client)入口包裹 */
 function AppLayout() {
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
 			{ path: 'docs/get-started', Component: GetStartedDocsPage },
 			{ path: 'docs/tutorials', Component: TutorialsDocsPage },
 			{ path: 'docs/changelog', Component: ChangelogDocsPage },
+			{ path: '*', Component: NotFoundPage },
 		],
 	},
 ];
