@@ -11,29 +11,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>One API</title>
     <script>
-      /* First-frame: apply theme/locale/appearance/sidebar from localStorage before hydration */
+      /* First-frame: apply theme/locale/appearance/sidebar before hydration.
+         localStorage 优先(写状态时双写),cookie 兜底:localStorage 被清空时首帧仍与 SSR 的 cookie 状态一致 */
       (function () {
         try {
+          function ck(name) {
+            var m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+            if (!m) return null;
+            try { return decodeURIComponent(m[1]); } catch (e) { return null; }
+          }
+          function get(key) { return localStorage.getItem(key) || ck(key); }
           var root = document.documentElement;
-          var loc = localStorage.getItem('ssr-react-locale');
+          var loc = get('ssr-react-locale');
           root.lang = loc === 'zh-CN' || loc === 'zh-TW' || loc === 'en' ? loc : 'zh-CN';
-          var stored = localStorage.getItem('ssr-react-theme');
+          var stored = get('ssr-react-theme');
           var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
           root.classList.toggle('dark', dark);
           root.style.colorScheme = dark ? 'dark' : 'light';
           var ap = { style: 'nova', base: 'zinc', chart: 'zinc', 'menu-color': 'default', 'menu-appearance': 'solid' };
           Object.keys(ap).forEach(function (k) {
-            var v = localStorage.getItem('ssr-react-' + k);
+            var v = get('ssr-react-' + k);
             root.classList.add(k + '-' + (v || ap[k]));
           });
-          var radius = localStorage.getItem('ssr-react-radius');
+          var radius = get('ssr-react-radius');
           if (radius) root.style.setProperty('--radius', radius);
-          var font = localStorage.getItem('ssr-react-font');
+          var font = get('ssr-react-font');
           if (font) root.style.setProperty('--font-sans-base', font);
-          var headingFont = localStorage.getItem('ssr-react-heading-font');
+          var headingFont = get('ssr-react-heading-font');
           if (headingFont) root.style.setProperty('--font-heading-base', headingFont);
-          root.setAttribute('data-sidebar-variant', localStorage.getItem('ssr-react-sidebar-variant') || 'inset');
-          root.setAttribute('data-sidebar-collapsible', localStorage.getItem('ssr-react-sidebar-collapsible') || 'icon');
+          root.setAttribute('data-sidebar-variant', get('ssr-react-sidebar-variant') || 'inset');
+          root.setAttribute('data-sidebar-collapsible', get('ssr-react-sidebar-collapsible') || 'icon');
         } catch (e) {}
       })();
     </script>
