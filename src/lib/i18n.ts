@@ -304,6 +304,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
 
 /** 翻译:t(key, arg) 支持 {n} 插值;找不到回退默认语言再回退 key 本身 */
 export function translate(locale: Locale, key: string, arg?: string | number): string {
-	const text = dictionaries[locale][key] ?? dictionaries[DEFAULT_LOCALE][key] ?? key;
+	// locale 即使被非法值调用,也回退默认字典,避免访问 undefined 崩溃
+	const dict = dictionaries[locale] ?? dictionaries[DEFAULT_LOCALE];
+	const text = dict[key] ?? dictionaries[DEFAULT_LOCALE][key] ?? key;
 	return arg !== undefined ? text.replace('{n}', String(arg)) : text;
 }

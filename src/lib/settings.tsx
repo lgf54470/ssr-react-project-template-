@@ -90,7 +90,13 @@ export function parseCookieState(cookie: string): Partial<{
 }> {
 	const get = (key: string): string | null => {
 		const m = new RegExp(`(?:^|;\\s*)${key}=([^;]*)`).exec(cookie);
-		return m ? decodeURIComponent(m[1]) : null;
+		if (!m) return null;
+		try {
+			// 非法百分号编码(如 %zz)会让 decodeURIComponent 抛 URIError,导致整个 SSR 渲染 500
+			return decodeURIComponent(m[1]);
+		} catch {
+			return null;
+		}
 	};
 	const out: ReturnType<typeof parseCookieState> = {};
 	const locale = get('ssr-react-locale');
@@ -112,9 +118,9 @@ export function parseCookieState(cookie: string): Partial<{
 	const headingFont = get('ssr-react-heading-font');
 	if (headingFont) out.headingFont = FONTS.find((x) => x.stack === headingFont)?.value;
 	const menuColor = get('ssr-react-menu-color');
-	if (menuColor) out.menuColor = menuColor;
+	if (menuColor === 'default' || menuColor === 'inverted') out.menuColor = menuColor;
 	const menuAppearance = get('ssr-react-menu-appearance');
-	if (menuAppearance) out.menuAppearance = menuAppearance;
+	if (menuAppearance === 'solid' || menuAppearance === 'translucent') out.menuAppearance = menuAppearance;
 	const variant = get('ssr-react-sidebar-variant');
 	if (variant === 'inset' || variant === 'floating' || variant === 'sidebar') out.sidebarVariant = variant;
 	const collapsible = get('ssr-react-sidebar-collapsible');
@@ -124,19 +130,27 @@ export function parseCookieState(cookie: string): Partial<{
 	return out;
 }
 
+/** 存储值一律按白名单校验,避免被篡改的 localStorage/cookie 把非法字符串带进状态与 DOM class */
 function readAppearance(): AppearanceState {
 	const ap = { ...APPEARANCE_DEFAULTS };
-	const read = (key: string, fallback: string) => readStorage(key) ?? fallback;
-	ap.style = read('ssr-react-style', ap.style);
-	ap.baseColor = read('ssr-react-base', ap.baseColor);
-	ap.chartColor = read('ssr-react-chart', ap.chartColor);
-	ap.radius = (read('ssr-react-radius', ap.radius) as RadiusName) || ap.radius;
-	const f = read('ssr-react-font', '');
-	ap.bodyFont = f ? (FONTS.find((x) => x.stack === f)?.value ?? 'inter') : ap.bodyFont;
-	const hf = read('ssr-react-heading-font', '');
-	ap.headingFont = hf ? (FONTS.find((x) => x.stack === hf)?.value ?? 'manrope') : ap.headingFont;
-	ap.menuColor = read('ssr-react-menu-color', ap.menuColor);
-	ap.menuAppearance = read('ssr-react-menu-appearance', ap.menuAppearance);
+	const read = (key: string) => readStorage(key);
+	const style = read('ssr-react-style');
+	if (style && STYLES.includes(style as never)) ap.style = style;
+	const baseColor = read('ssr-react-base');
+	if (baseColor && BASE_COLORS.includes(baseColor as never)) ap.baseColor = baseColor;
+	const chartColor = read('ssr-react-chart');
+	if (chartColor && CHART_COLORS.includes(chartColor as never)) ap.chartColor = chartColor;
+	// 存储值为像素串(如 '0.5rem'),必须映射回 RadiusName,否则 applyAppearance 找不到对应项会回退默认圆角
+	const radius = read('ssr-react-radius');
+	if (radius) ap.radius = RADII.find((r) => r.px === radius)?.value ?? ap.radius;
+	const f = read('ssr-react-font');
+	if (f) ap.bodyFont = FONTS.find((x) => x.stack === f)?.value ?? ap.bodyFont;
+	const hf = read('ssr-react-heading-font');
+	if (hf) ap.headingFont = FONTS.find((x) => x.stack === hf)?.value ?? ap.headingFont;
+	const menuColor = read('ssr-react-menu-color');
+	if (menuColor === 'default' || menuColor === 'inverted') ap.menuColor = menuColor;
+	const menuAppearance = read('ssr-react-menu-appearance');
+	if (menuAppearance === 'solid' || menuAppearance === 'translucent') ap.menuAppearance = menuAppearance;
 	return ap;
 }
 
@@ -215,14 +229,16 @@ export interface SettingsInitial {
 }
 
 export function SettingsProvider({ children, initial }: { children: ReactNode; initial?: SettingsInitial }) {
-	const [locale, setLocaleState] = useState<Locale>(() =>
-		typeof window === 'undefined'
-			? (initial?.locale ?? DEFAULT_LOCALE)
-			: ((readStorage(LOCALE_KEY) as Locale) || initial?.locale || DEFAULT_LOCALE)
-	);
-	const [theme, setThemeState] = useState<ThemeMode>(
-		() => ((readStorage('ssr-react-theme') as ThemeMode) || initial?.theme || 'system')
-	);
+	const [locale, setLocaleState] = useState<Locale>(() => {
+		if (typeof window === 'undefined') return initial?.locale ?? DEFAULT_LOCALE;
+		// localStorage 可能被篡改或残留旧值,必须校验,否则 translate 会访问不存在的字典而崩溃
+		const stored = readStorage(LOCALE_KEY);
+		return (stored === 'zh-CN' || stored === 'zh-TW' || stored === 'en' ? stored : undefined) ?? initial?.locale ?? DEFAULT_LOCALE;
+	});
+	const [theme, setThemeState] = useState<ThemeMode>(() => {
+		const stored = readStorage('ssr-react-theme');
+		return (stored === 'system' || stored === 'light' || stored === 'dark' ? stored : undefined) ?? initial?.theme ?? 'system';
+	});
 	const [appearance, setAppearanceState] = useState<AppearanceState>(() => {
 		const ap = readAppearance();
 		if (initial) {
@@ -237,12 +253,14 @@ export function SettingsProvider({ children, initial }: { children: ReactNode; i
 		}
 		return ap;
 	});
-	const [sidebarVariant, setSidebarVariantState] = useState<SidebarVariant>(
-		() => ((readStorage('ssr-react-sidebar-variant') as SidebarVariant) || initial?.sidebarVariant || 'inset')
-	);
-	const [sidebarCollapsible, setSidebarCollapsibleState] = useState<SidebarCollapsible>(
-		() => ((readStorage('ssr-react-sidebar-collapsible') as SidebarCollapsible) || initial?.sidebarCollapsible || 'icon')
-	);
+	const [sidebarVariant, setSidebarVariantState] = useState<SidebarVariant>(() => {
+		const stored = readStorage('ssr-react-sidebar-variant');
+		return (stored === 'inset' || stored === 'floating' || stored === 'sidebar' ? stored : undefined) ?? initial?.sidebarVariant ?? 'inset';
+	});
+	const [sidebarCollapsible, setSidebarCollapsibleState] = useState<SidebarCollapsible>(() => {
+		const stored = readStorage('ssr-react-sidebar-collapsible');
+		return (stored === 'icon' || stored === 'offcanvas' ? stored : undefined) ?? initial?.sidebarCollapsible ?? 'icon';
+	});
 	const [sidebarWidth, setSidebarWidthState] = useState<number>(() => {
 		const n = Number(readStorage('ssr-react-sidebar-width'));
 		return Number.isFinite(n) && n >= SIDEBAR_MIN_WIDTH && n <= SIDEBAR_MAX_WIDTH
