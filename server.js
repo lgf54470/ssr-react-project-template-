@@ -92,8 +92,8 @@ app.use('*all', async (req, res) => {
         res.send('<h1>Something went wrong</h1>')
       },
       onShellReady() {
-        renderPromise.then(({ pipe }) => {
-          res.status(didError ? 500 : 200)
+        renderPromise.then(({ pipe, statusCode }) => {
+          res.status(didError ? 500 : (statusCode ?? 200))
           // SSR 输出为动态内容,禁止被代理/浏览器启发式缓存
           res.set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' })
 

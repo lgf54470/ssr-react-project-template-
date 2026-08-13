@@ -16,7 +16,11 @@ export interface RenderOptions extends RenderToPipeableStreamOptions {
   cookie?: string
 }
 
-export async function render(url: string, options?: RenderOptions) {
+export type RenderResult = ReturnType<typeof renderToPipeableStream> & {
+  statusCode: number
+}
+
+export async function render(url: string, options?: RenderOptions): Promise<RenderResult> {
   // React Router library-mode SSR(与 remix 模板同款 data router)
   const { query, dataRoutes } = createStaticHandler(routes)
   // server.js 传入的 url 可能不带前导斜杠(base='/' 时被 replace 吃掉),补回避免 host 解析错误
@@ -27,7 +31,10 @@ export async function render(url: string, options?: RenderOptions) {
   }
   const router = createStaticRouter(dataRoutes, context)
 
-  return renderToPipeableStream(
+  // 未匹配任何业务路由时(命中 * 兜底)返回 404 状态码,而非 200
+  const statusCode = context.matches.some((m) => m.route.path === '*') ? 404 : 200
+
+  const stream = renderToPipeableStream(
     <StrictMode>
       <SettingsProvider initial={parseCookieState(options?.cookie ?? '')}>
         <StaticRouterProvider router={router} context={context} />
@@ -35,4 +42,5 @@ export async function render(url: string, options?: RenderOptions) {
     </StrictMode>,
     options,
   )
+  return { ...stream, statusCode }
 }
