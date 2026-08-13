@@ -50,6 +50,12 @@ function ResizeHandle() {
 	const [dragging, setDragging] = useState(false);
 	const handleRef = useRef<HTMLDivElement>(null);
 
+	// 指针取消/捕获丢失(触摸被系统中断、Esc 等)时也必须清理,否则 body 会一直处于 resizing 态,交互被锁死
+	const endResize = () => {
+		setDragging(false);
+		document.body.classList.remove('sidebar-resizing');
+	};
+
 	if (!open) return null;
 
 	return (
@@ -62,7 +68,11 @@ function ResizeHandle() {
 			onPointerDown={(e) => {
 				setDragging(true);
 				document.body.classList.add('sidebar-resizing');
-				e.currentTarget.setPointerCapture(e.pointerId);
+				try {
+					e.currentTarget.setPointerCapture(e.pointerId);
+				} catch {
+					// 指针已失效时 setPointerCapture 会抛异常,忽略即可
+				}
 			}}
 			onPointerMove={(e) => {
 				if (!dragging || !handleRef.current) return;
@@ -71,10 +81,9 @@ function ResizeHandle() {
 				const left = inner.getBoundingClientRect().left;
 				setSidebarWidth(e.clientX - left);
 			}}
-			onPointerUp={() => {
-				setDragging(false);
-				document.body.classList.remove('sidebar-resizing');
-			}}
+			onPointerUp={endResize}
+			onPointerCancel={endResize}
+			onLostPointerCapture={endResize}
 			className="group/handle absolute inset-y-0 right-0 z-10 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center select-none"
 		>
 			<span
@@ -88,7 +97,8 @@ export function SidebarNav() {
 	const { t, sidebarVariant, sidebarCollapsible } = useSettings();
 	const { setOpenMobile } = useSidebar();
 	const pathname = useLocation().pathname;
-	const [docsOpen, setDocsOpen] = useState(false);
+	// 直接访问/刷新 /docs/* 页面时子菜单默认展开,否则当前页导航不可见
+	const [docsOpen, setDocsOpen] = useState(() => pathname.startsWith('/docs'));
 	const [selectedTeam, setSelectedTeam] = useState(TEAMS[0]);
 
 	return (
